@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Knowledge Capture Platform</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #070709;
+      --surface:  #0f0f13;
+      --border:   #1c1c22;
+      --accent:   #c8f544;
+      --accent-h: #d4f760;
+      --text:     #d8d8dc;
+      --muted:    #55555f;
+      --error-bg: #1a0808;
+      --error:    #ff6b6b;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 60px 24px 80px;
+    }
+
+    /* ── Header ─────────────────────────────────────────────────── */
+    header { margin-bottom: 60px; }
+
+    .logo-line {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .logo-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex-shrink: 0;
+    }
+
+    h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: -0.3px;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.9rem;
+      padding-left: 20px;
+    }
+
+    /* ── Step wrapper ────────────────────────────────────────────── */
+    .step { margin-bottom: 36px; }
+
+    .step-label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 2.5px;
+      margin-bottom: 12px;
+    }
+
+    /* ── Textarea ────────────────────────────────────────────────── */
+    textarea {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 14px 16px;
+      font-size: 0.9rem;
+      font-family: inherit;
+      resize: vertical;
+      transition: border-color 0.18s;
+      outline: none;
+    }
+    textarea:focus { border-color: var(--accent); }
+    textarea::placeholder { color: var(--muted); }
+
+    /* ── Drop zone ───────────────────────────────────────────────── */
+    .dropzone {
+      background: var(--surface);
+      border: 2px dashed var(--border);
+      border-radius: 8px;
+      padding: 52px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.18s, background 0.18s;
+      user-select: none;
+    }
+    .dropzone:hover,
+    .dropzone.over { border-color: var(--accent); background: #0c130200; }
+    .dropzone.over { background: #0e1500; }
+
+    .dz-icon {
+      font-size: 2rem;
+      margin-bottom: 12px;
+      line-height: 1;
+    }
+    .dz-main {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    .dz-main span {
+      color: var(--accent);
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    .dz-formats {
+      color: #333344;
+      font-size: 0.72rem;
+      margin-top: 6px;
+      letter-spacing: 0.5px;
+    }
+
+    .file-badge {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+      padding: 8px 14px;
+      background: #0e1500;
+      border: 1px solid #2a4000;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      color: var(--accent);
+    }
+    .file-badge.visible { display: flex; }
+    .file-badge-icon { flex-shrink: 0; }
+
+    /* ── Button ──────────────────────────────────────────────────── */
+    .btn-generate {
+      width: 100%;
+      padding: 17px;
+      background: var(--accent);
+      color: #070709;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      letter-spacing: 0.3px;
+      transition: background 0.18s, transform 0.12s, opacity 0.18s;
+    }
+    .btn-generate:hover:not(:disabled) {
+      background: var(--accent-h);
+      transform: translateY(-1px);
+    }
+    .btn-generate:active:not(:disabled) { transform: translateY(0); }
+    .btn-generate:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+
+    /* ── Loading ─────────────────────────────────────────────────── */
+    .loading {
+      display: none;
+      text-align: center;
+      padding: 40px 0 8px;
+    }
+    .loading.visible { display: block; }
+
+    .spinner {
+      width: 28px;
+      height: 28px;
+      border: 2.5px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+      margin: 0 auto 16px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading-text {
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+    .loading-dots::after {
+      content: '';
+      animation: dots 1.5s steps(4, end) infinite;
+    }
+    @keyframes dots {
+      0%   { content: ''; }
+      25%  { content: '.'; }
+      50%  { content: '..'; }
+      75%  { content: '...'; }
+      100% { content: ''; }
+    }
+
+    /* ── Error ───────────────────────────────────────────────────── */
+    .error-box {
+      display: none;
+      background: var(--error-bg);
+      border: 1px solid #3d1010;
+      border-radius: 8px;
+      padding: 14px 16px;
+      color: var(--error);
+      font-size: 0.85rem;
+      margin-top: 16px;
+    }
+    .error-box.visible { display: block; }
+
+    /* ── Results ─────────────────────────────────────────────────── */
+    .results { display: none; margin-top: 56px; }
+    .results.visible { display: block; }
+
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin-bottom: 36px;
+    }
+
+    .results-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .results-title {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 2.5px;
+    }
+
+    .results-actions { display: flex; gap: 8px; }
+
+    .btn-action {
+      padding: 7px 16px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.16s, color 0.16s;
+      letter-spacing: 0.2px;
+    }
+
+    .btn-copy {
+      background: transparent;
+      color: var(--accent);
+      border: 1px solid var(--accent);
+    }
+    .btn-copy:hover { background: var(--accent); color: #070709; }
+
+    .btn-download {
+      background: var(--accent);
+      color: #070709;
+      border: 1px solid var(--accent);
+    }
+    .btn-download:hover { background: var(--accent-h); }
+
+    .manual-output {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 28px 28px 32px;
+      font-size: 0.875rem;
+      line-height: 1.75;
+      color: #c0c0ca;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 640px;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+    .manual-output::-webkit-scrollbar { width: 5px; }
+    .manual-output::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* ── Responsive ──────────────────────────────────────────────── */
+    @media (max-width: 520px) {
+      h1 { font-size: 1.4rem; }
+      .dropzone { padding: 36px 16px; }
+      .manual-output { padding: 20px 16px; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <header>
+    <div class="logo-line">
+      <div class="logo-dot"></div>
+      <h1>Knowledge Capture Platform</h1>
+    </div>
+    <p class="subtitle">Turn interview recordings into structured operations manuals</p>
+  </header>
+
+  <!-- Step 1 -->
+  <div class="step">
+    <div class="step-label">Step 1 &mdash; Position Description (Optional)</div>
+    <textarea
+      id="positionDescription"
+      rows="4"
+      placeholder="Paste the job title or position description to give context — e.g. &ldquo;Operations Manager, small logistics company&rdquo; or a full JD..."
+    ></textarea>
+  </div>
+
+  <!-- Step 2 -->
+  <div class="step">
+    <div class="step-label">Step 2 &mdash; Upload Audio Recording</div>
+    <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Upload audio file">
+      <div class="dz-icon">🎙</div>
+      <div class="dz-main">Drop your recording here or <span id="browseLink">browse</span></div>
+      <div class="dz-formats">MP3 &nbsp;·&nbsp; M4A &nbsp;·&nbsp; WAV &nbsp;·&nbsp; M4V &nbsp;·&nbsp; max 25 MB</div>
+    </div>
+    <input type="file" id="audioInput" accept=".mp3,.m4a,.wav,.m4v" style="display:none" />
+    <div class="file-badge" id="fileBadge">
+      <span class="file-badge-icon">✓</span>
+      <span id="fileName"></span>
+    </div>
+  </div>
+
+  <!-- Step 3 -->
+  <div class="step">
+    <div class="step-label">Step 3 &mdash; Generate</div>
+    <button class="btn-generate" id="generateBtn" disabled>
+      Generate Operations Manual
+    </button>
+  </div>
+
+  <!-- Error -->
+  <div class="error-box" id="errorBox"></div>
+
+  <!-- Loading -->
+  <div class="loading" id="loadingBox">
+    <div class="spinner"></div>
+    <div class="loading-text" id="loadingText">Working<span class="loading-dots"></span></div>
+  </div>
+
+  <!-- Step 4 — Results -->
+  <div class="results" id="results">
+    <div class="divider"></div>
+    <div class="results-header">
+      <div class="results-title">Step 4 &mdash; Your Operations Manual</div>
+      <div class="results-actions">
+        <button class="btn-action btn-copy" id="copyBtn">Copy text</button>
+        <button class="btn-action btn-download" id="downloadBtn">Download .docx</button>
+      </div>
+    </div>
+    <div class="manual-output" id="manualOutput"></div>
+  </div>
+
+</div>
+
+<script>
+  const API_URL = 'http://localhost:3001/api/generate';
+
+  let selectedFile = null;
+  let docBase64 = null;
+
+  const dropzone    = document.getElementById('dropzone');
+  const audioInput  = document.getElementById('audioInput');
+  const fileBadge   = document.getElementById('fileBadge');
+  const fileName    = document.getElementById('fileName');
+  const generateBtn = document.getElementById('generateBtn');
+  const errorBox    = document.getElementById('errorBox');
+  const loadingBox  = document.getElementById('loadingBox');
+  const loadingText = document.getElementById('loadingText');
+  const results     = document.getElementById('results');
+  const manualOut   = document.getElementById('manualOutput');
+  const copyBtn     = document.getElementById('copyBtn');
+  const downloadBtn = document.getElementById('downloadBtn');
+
+  // ── File handling ────────────────────────────────────────────────
+
+  document.getElementById('browseLink').addEventListener('click', (e) => {
+    e.stopPropagation();
+    audioInput.click();
+  });
+
+  dropzone.addEventListener('click', () => audioInput.click());
+
+  dropzone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') audioInput.click();
+  });
+
+  dropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropzone.classList.add('over');
+  });
+
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('over'));
+
+  dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('over');
+    const file = e.dataTransfer.files[0];
+    if (file) handleFile(file);
+  });
+
+  audioInput.addEventListener('change', (e) => {
+    if (e.target.files[0]) handleFile(e.target.files[0]);
+  });
+
+  function handleFile(file) {
+    const allowed = ['.mp3', '.m4a', '.wav', '.m4v'];
+    const ext = '.' + file.name.split('.').pop().toLowerCase();
+    if (!allowed.includes(ext)) {
+      return showError('Unsupported file type. Please upload an MP3, M4A, WAV, or M4V file.');
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      return showError('File is too large. Maximum size is 25 MB.');
+    }
+    selectedFile = file;
+    fileName.textContent = `${file.name}  (${fmtSize(file.size)})`;
+    fileBadge.classList.add('visible');
+    generateBtn.disabled = false;
+    clearError();
+  }
+
+  function fmtSize(bytes) {
+    return bytes < 1024 * 1024
+      ? (bytes / 1024).toFixed(1) + ' KB'
+      : (bytes / 1024 / 1024).toFixed(1) + ' MB';
+  }
+
+  // ── Generate ─────────────────────────────────────────────────────
+
+  generateBtn.addEventListener('click', generate);
+
+  const loadingMessages = [
+    'Transcribing audio with Whisper',
+    'Analysing transcript',
+    'Generating operations manual with GPT-4',
+    'Structuring SOPs',
+    'Building Word document',
+    'Almost done',
+  ];
+  let loadingTimer = null;
+
+  async function generate() {
+    if (!selectedFile) return;
+
+    clearError();
+    results.classList.remove('visible');
+    setLoading(true);
+
+    const formData = new FormData();
+    formData.append('audio', selectedFile);
+    const desc = document.getElementById('positionDescription').value.trim();
+    if (desc) formData.append('positionDescription', desc);
+
+    try {
+      const res = await fetch(API_URL, { method: 'POST', body: formData });
+      const data = await res.json();
+
+      if (!res.ok) throw new Error(data.error || `Server error ${res.status}`);
+
+      docBase64 = data.docBase64;
+      manualOut.textContent = data.manual;
+      results.classList.add('visible');
+      results.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (err) {
+      showError(err.message || 'Something went wrong. Is the backend running?');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function setLoading(active) {
+    generateBtn.disabled = active || !selectedFile;
+    loadingBox.classList.toggle('visible', active);
+
+    if (active) {
+      let idx = 0;
+      loadingText.childNodes[0].textContent = loadingMessages[0];
+      loadingTimer = setInterval(() => {
+        idx = (idx + 1) % loadingMessages.length;
+        loadingText.childNodes[0].textContent = loadingMessages[idx];
+      }, 4000);
+    } else {
+      clearInterval(loadingTimer);
+    }
+  }
+
+  function showError(msg) {
+    errorBox.textContent = msg;
+    errorBox.classList.add('visible');
+  }
+
+  function clearError() {
+    errorBox.classList.remove('visible');
+  }
+
+  // ── Copy ─────────────────────────────────────────────────────────
+
+  copyBtn.addEventListener('click', () => {
+    const text = manualOut.textContent;
+    navigator.clipboard.writeText(text).then(() => {
+      copyBtn.textContent = 'Copied!';
+      setTimeout(() => (copyBtn.textContent = 'Copy text'), 2200);
+    }).catch(() => {
+      // fallback for non-secure contexts
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      copyBtn.textContent = 'Copied!';
+      setTimeout(() => (copyBtn.textContent = 'Copy text'), 2200);
+    });
+  });
+
+  // ── Download .docx ────────────────────────────────────────────────
+
+  downloadBtn.addEventListener('click', () => {
+    if (!docBase64) return;
+    const bytes = atob(docBase64);
+    const arr = new Uint8Array(bytes.length);
+    for (let i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
+    const blob = new Blob([arr], {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'operations-manual.docx';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
+</script>
+</body>
+</html>
