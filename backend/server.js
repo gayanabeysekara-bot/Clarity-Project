@@ -8,6 +8,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const OpenAI = require('openai');
+const Anthropic = require('@anthropic-ai/sdk');
 const ffmpegPath = require('ffmpeg-static');
 const rateLimit = require('express-rate-limit');
 const { Document, Packer, Paragraph, TextRun, AlignmentType } = require('docx');
@@ -15,8 +16,11 @@ const { Document, Packer, Paragraph, TextRun, AlignmentType } = require('docx');
 const app = express();
 const PORT = process.env.PORT || 3001;
 
+// Transcription still runs on OpenAI Whisper — Claude's API has no audio
+// input, so there's no way to transcribe with Claude directly. Manual
+// generation (the text-writing step) runs on Claude.
 // Models — overridable via .env without touching code
-const CHAT_MODEL = process.env.OPENAI_CHAT_MODEL || 'gpt-4o';
+const CLAUDE_MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5';
 const TRANSCRIBE_MODEL = process.env.OPENAI_TRANSCRIBE_MODEL || 'whisper-1';
 
 // Whisper API hard limit is 25 MB per request; stay under it
@@ -36,9 +40,10 @@ const generateLimiter = rateLimit({
   message: { error: 'Too many requests. Please wait a few minutes and try again.' },
 });
 
-// Boot even without a key so the server can serve the UI and report a
+// Boot even without keys so the server can serve the UI and report a
 // friendly error at request time instead of crashing on startup.
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY || 'missing-key' });
+const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY || 'missing-key' });
 
 const uploadsDir = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir);
@@ -149,7 +154,7 @@ app.get('/api/jobs/:id', (req, res) => {
 });
 
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, chatModel: CHAT_MODEL, transcribeModel: TRANSCRIBE_MODEL });
+  res.json({ ok: true, chatModel: CLAUDE_MODEL, transcribeModel: TRANSCRIBE_MODEL });
 });
 
 // ─── Pipeline ────────────────────────────────────────────────────────────────
@@ -218,14 +223,16 @@ function failJob(job, err) {
   job.finishedAt = Date.now();
 }
 
-// Map internal/OpenAI errors to safe, actionable messages — never leak internals.
+// Map internal/provider errors to safe, actionable messages — never leak internals.
 function friendlyError(err) {
   if (err instanceof UserFacingError) return err.message;
   const status = err?.status || err?.response?.status;
   const code = err?.code || err?.error?.code;
-  if (status === 401) return 'The OpenAI API key is missing or invalid. Check OPENAI_API_KEY in backend/.env.';
-  if (status === 429 || code === 'insufficient_quota')
-    return 'OpenAI rate limit or quota reached. Check your OpenAI account billing, then try again.';
+  const provider = err instanceof Anthropic.APIError ? 'Claude' : 'OpenAI';
+  const envVar = provider === 'Claude' ? 'ANTHROPIC_API_KEY' : 'OPENAI_API_KEY';
+  if (status === 401) return `The ${provider} API key is missing or invalid. Check ${envVar} in backend/.env.`;
+  if (status === 429 || code === 'insufficient_quota' || code === 'rate_limit_error')
+    return `${provider} rate limit or quota reached. Check your ${provider} account billing, then try again.`;
   if (status === 413) return 'The audio file is too large for the transcription service.';
   if (code === 'ENOENT' || /ffmpeg/i.test(err?.message || ''))
     return 'Audio processing failed while splitting the file. Try a shorter or smaller recording.';
@@ -293,16 +300,17 @@ async function generateManual(transcript, positionDescription) {
     .filter(Boolean)
     .join('\n');
 
-  const completion = await openai.chat.completions.create({
-    model: CHAT_MODEL,
-    messages: [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: userContent },
-    ],
+  const message = await anthropic.messages.create({
+    model: CLAUDE_MODEL,
     max_tokens: 8000,
+    system: systemPrompt,
+    messages: [{ role: 'user', content: userContent }],
   });
 
-  return completion.choices[0].message.content;
+  return message.content
+    .filter((block) => block.type === 'text')
+    .map((block) => block.text)
+    .join('');
 }
 
 // ─── Word document builder ────────────────────────────────────────────────────
@@ -402,8 +410,11 @@ async function buildWordDocument(text) {
 
 app.listen(PORT, () => {
   console.log(`Knowledge Capture Platform running on http://localhost:${PORT}`);
-  console.log(`Models: chat=${CHAT_MODEL}, transcription=${TRANSCRIBE_MODEL}`);
+  console.log(`Models: manual=${CLAUDE_MODEL} (Claude), transcription=${TRANSCRIBE_MODEL} (OpenAI Whisper)`);
   if (!process.env.OPENAI_API_KEY || process.env.OPENAI_API_KEY.includes('your_openai')) {
-    console.warn('⚠  OPENAI_API_KEY is not set — add it to backend/.env before generating.');
+    console.warn('⚠  OPENAI_API_KEY is not set — required for audio transcription. Add it to backend/.env.');
+  }
+  if (!process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY.includes('your_anthropic')) {
+    console.warn('⚠  ANTHROPIC_API_KEY is not set — required for manual generation. Add it to backend/.env.');
   }
 });
